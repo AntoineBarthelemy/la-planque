@@ -78,7 +78,8 @@ label.lbl { font-weight: 600; }
   </header>
 
   <div class="stage">
-    <div class="hero" id="hero" aria-live="polite"></div>
+    <div class="hero" id="hero" aria-live="polite" title="Voir ta plaque au mur"></div>
+    <button type="button" class="btn open3d" id="open3d">Voir ma plaque au mur</button>
     <div class="controls">
       <div class="row">
         <label class="lbl" for="txt">Ton texte</label>
@@ -372,5 +373,365 @@ input.addEventListener("input", () => { if (!shot.hidden) { shot.hidden = true; 
 document.querySelectorAll("[data-style]").forEach(b => b.addEventListener("click", () => { if (!shot.hidden) { shot.hidden = true; saveBtn.hidden = true; shareBtn.hidden = true; say(""); } }));
 </script>
 <script data-goatcounter="https://laplanque.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+<!-- Aperçu de la plaque : au mur dans de vraies photos 360° (refus d'Antoine du 08/12/2026 sur la validation plaques-page-3d-publication-0712) et en 3D (directive 2026-12-05-plaques-page-3d). Injecté par site-la-planque/build.ts avec l'option --3d.
+     3D classique faite par nous (three.js r128) : aucune image générée par IA, aucun modèle ni décor copié, rien de GTA ni de Rockstar.
+     Photos 360° : vraies pièces photographiées (Poly Haven, CC0), copiées avec la page dans chambres360/.
+     La texture de la plaque vient du canevas qui dessine déjà la plaque 2D (plateCanvasParts et drawText de la page). -->
+<style>
+.open3d { display: none; }
+.has3d .open3d { display: inline-block; }
+.has3d .hero { cursor: zoom-in; }
+.v3d { position: fixed; inset: 0; z-index: 50; background: #0d0b16; color: #f0ecf6; display: grid; grid-template-rows: auto 1fr auto; }
+.v3d[hidden] { display: none; }
+.v3d header { position: relative; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 64px 10px max(12px, env(safe-area-inset-left, 0px)); }
+.v3d header .close { position: absolute; top: 8px; right: max(10px, env(safe-area-inset-right, 0px)); }
+.v3d h2 { font-size: 17px; margin: 0; color: #f0ecf6; }
+.v3d .tabs, .v3d .views { display: flex; gap: 8px; flex-wrap: wrap; }
+.v3d button { font: 600 14px var(--body); padding: 8px 14px; border-radius: 999px; border: 2px solid #3a3350; background: #1f1b29; color: #f0ecf6; cursor: pointer; }
+.v3d button[aria-pressed="true"] { border-color: #ff7096; color: #ff7096; }
+.v3d button:focus-visible { outline: 3px solid #ff7096; outline-offset: 2px; }
+.v3d .close { font-size: 20px; line-height: 1; padding: 6px 12px; }
+.v3d .scene { position: relative; min-height: 0; touch-action: none; }
+.v3d canvas { display: block; width: 100%; height: 100%; }
+.v3d .scene canvas { cursor: grab; }
+.v3d .scene canvas:active { cursor: grabbing; }
+.v3d .loading[hidden] { display: none; }
+.v3d .loading { position: absolute; inset: 0; display: grid; place-items: center; color: #a9a1b8; font-size: 15px; margin: 0; pointer-events: none; text-align: center; padding: 0 16px; }
+.v3d .recenter { position: absolute; right: 10px; bottom: 10px; font-size: 13px; padding: 6px 12px; background: rgba(20,16,30,.78); }
+.v3d .recenter[hidden] { display: none; }
+.v3d footer { display: grid; gap: 8px; padding: 10px max(12px, env(safe-area-inset-left, 0px)) max(12px, env(safe-area-inset-bottom, 0px)); }
+.v3d .row3d { display: flex; gap: 10px; align-items: center; }
+.v3d .row3d label { font-weight: 600; font-size: 14px; }
+.v3d #txt3d { font-family: var(--plate); font-weight: 700; font-size: 18px; letter-spacing: .1em; text-transform: uppercase; padding: 6px 12px; border: 2px solid #3a3350; border-radius: 10px; background: #1f1b29; color: #f0ecf6; flex: 1 1 auto; min-width: 0; max-width: 320px; }
+.v3d .hint { margin: 0; font-size: 13px; color: #a9a1b8; }
+.v3d .views[hidden], .v3d .rooms[hidden], .v3d .credits[hidden] { display: none; }
+.v3d .rooms { display: flex; gap: 8px; flex-wrap: wrap; }
+.v3d .rooms button { padding: 0; width: 76px; height: 46px; border-radius: 10px; overflow: hidden; background: #1f1b29 center / cover no-repeat; }
+.v3d .credits { margin: 0; font-size: 11px; color: #7d7590; }
+.v3d .credits a { color: inherit; }
+</style>
+
+<div class="v3d" id="v3d" hidden role="dialog" aria-modal="true" aria-labelledby="v3dTitle">
+  <header>
+    <h2 id="v3dTitle">Ta plaque</h2>
+    <div class="tabs" role="group" aria-label="Décor">
+      <button type="button" data-scene="setup" aria-pressed="true">Au mur</button>
+      <button type="button" data-scene="plaque" aria-pressed="false">Ma plaque en 3D</button>
+    </div>
+    <button type="button" class="close" id="v3dClose" aria-label="Fermer l'aperçu">×</button>
+  </header>
+  <div class="scene" id="v3dScene"><p class="loading" id="v3dLoading">Chargement…</p><button type="button" class="recenter" id="v3dRecenter" hidden>Revoir ma plaque</button></div>
+  <footer>
+    <div class="row3d"><label for="txt3d">Ton texte</label><input id="txt3d" maxlength="14" autocomplete="off" spellcheck="false"></div>
+    <div class="rooms" id="rooms" role="group" aria-label="Pièces"></div>
+    <div class="views" role="group" aria-label="Vues" hidden>
+      <button type="button" data-view="face">Face</button>
+      <button type="button" data-view="trois">Trois quarts</button>
+      <button type="button" data-view="profil">Profil</button>
+    </div>
+    <p class="hint" id="v3dHint">Ta plaque collée au mur avec les bandes fournies, sans vis. Aperçu, rendu indicatif.</p>
+    <p class="credits" id="credits"></p>
+  </footer>
+</div>
+
+<script>
+(() => {
+  // Pas de WebGL : la page garde la plaque 2D, rien ne change.
+  const gl = (() => { try { const c = document.createElement("canvas"); return !!(window.WebGLRenderingContext && (c.getContext("webgl") || c.getContext("experimental-webgl"))); } catch (e) { return false; } })();
+  if (!gl) return;
+  document.documentElement.classList.add("has3d");
+  const box = document.getElementById("v3d"), holder = document.getElementById("v3dScene"), loading = document.getElementById("v3dLoading"), hint = document.getElementById("v3dHint");
+  const opener = document.getElementById("open3d"), heroEl = document.getElementById("hero"), recenterBtn = document.getElementById("v3dRecenter");
+  let THREEready = null, app = null, mode = "setup", lastFocus = null;
+
+  function loadScript(src) { return new Promise((ok, ko) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = ko; document.head.append(s); }); }
+  function loadThree() {
+    // Chargé seulement à la première ouverture (moins de données sur téléphone). Versions fixées.
+    return THREEready ||= loadScript("https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js")
+      .then(() => loadScript("https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"));
+  }
+
+  /* Texture : la même plaque que la 2D, dessinée en 1200 x 600. */
+  function shownText() { const v = clean(input.value); return check(v) || !v.trim() ? "TON PSEUDO" : v; }
+  async function plateCanvas(style, text) {
+    const k = 2, c = document.createElement("canvas"); c.width = 600 * k; c.height = 300 * k;
+    const ctx = c.getContext("2d");
+    if (document.fonts) await Promise.all(["700 40px Oswald", "600 20px Oswald", "40px Pacifico", "500 10px Inter"].map(f => document.fonts.load(f).catch(() => {})));
+    const { img, texts } = await plateCanvasParts(style, text);
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    ctx.save(); ctx.scale(k, k); texts.forEach(t => drawText(ctx, t)); ctx.restore();
+    return c;
+  }
+
+  function roundRect(T, w, h, r) {
+    const s = new T.Shape(), x = -w / 2, y = -h / 2;
+    s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r); s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y); return s;
+  }
+
+  /* Pièces en photo 360° (équirectangulaire), toutes réelles et libres (Poly Haven, CC0).
+     Repère : u, v = position dans la photo (0 à 1, gauche à droite, haut en bas). Unités : cm, caméra au centre.
+     wall : u = direction perpendiculaire au mur, d = distance perpendiculaire caméra-mur (estimée d'après la hauteur
+     du bureau, 75 cm, et la ligne du sol). plate : u, v = centre de la plaque dans la photo. view : cadrage de départ. */
+  const ROOMS = [
+    { id: "bureau", src: "chambres360/bureau-gaming.webp", mini: "chambres360/bureau-gaming-mini.webp", label: "Bureau avec setup PC",
+      wall: { u: .6104, d: 145 }, plate: { u: .7043, v: .3979 }, view: { u: .716, v: .455, fov: 55 },
+      credit: 'Photo 360° : Greg Zaal, <a href="https://polyhaven.com/a/poly_haven_studio" target="_blank" rel="noopener">Poly Haven</a>, licence CC0 (écrans et petits logos retouchés par nous ; le jeu affiché est inventé)' },
+    { id: "neons", src: "chambres360/studio-neons.webp", mini: "chambres360/studio-neons-mini.webp", label: "Mur de néons",
+      wall: { u: .515, d: 205 }, plate: { u: .513, v: .343 }, view: { u: .513, v: .40, fov: 50 },
+      credit: 'Photo 360° : Sergej Majboroda, <a href="https://polyhaven.com/a/neon_photostudio" target="_blank" rel="noopener">Poly Haven</a>, licence CC0' }
+  ];
+  let room = 0;
+  const roomsEl = document.getElementById("rooms"), creditsEl = document.getElementById("credits");
+  const viewsEl = document.querySelector("#v3d .views");
+  ROOMS.forEach((r, i) => {
+    const b = document.createElement("button"); b.type = "button"; b.setAttribute("aria-label", r.label); b.setAttribute("aria-pressed", String(i === room));
+    b.style.backgroundImage = `url("${r.mini}")`;
+    b.addEventListener("click", () => { if (room === i) return; room = i; roomsEl.querySelectorAll("button").forEach((x, j) => x.setAttribute("aria-pressed", String(j === i))); show("setup"); });
+    roomsEl.append(b);
+  });
+
+  function build() {
+    const T = THREE;
+    const renderer = new T.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.outputEncoding = T.sRGBEncoding;
+    holder.prepend(renderer.domElement);
+    const maxAniso = renderer.capabilities.getMaxAnisotropy();
+    const pmrem = new T.PMREMGenerator(renderer);
+
+    // Reflets du métal pour « Ma plaque en 3D » : un petit studio lumineux fait de boîtes (aucune image).
+    const studio = new T.Scene(); studio.background = new T.Color(0x222233);
+    [[0xffffff, 0, 60, 0, 120, 4, 120], [0xffc7a0, -80, 20, 0, 4, 60, 120], [0xa8d8ff, 80, 20, 0, 4, 60, 120], [0xff9ccf, 0, 10, -80, 120, 40, 4]].forEach(([col, px, py, pz, sx, sy, sz]) => {
+      const m = new T.Mesh(new T.BoxGeometry(sx, sy, sz), new T.MeshBasicMaterial({ color: col })); m.position.set(px, py, pz); studio.add(m);
+    });
+    const studioEnv = pmrem.fromScene(studio, .04).texture;
+
+    /* La plaque : 30 x 15 cm, 1 mm d'aluminium, coins arrondis, impression à plat (pas de relief).
+       Même modèle pour les deux vues ; seuls les reflets et la lumière changent. */
+    const W = 30, H = 15, D = .1, R = 1.2;
+    const shape = roundRect(T, W, H, R);
+    const bodyGeo = new T.ExtrudeGeometry(shape, { depth: D, bevelEnabled: true, bevelThickness: .02, bevelSize: .02, bevelSegments: 2, curveSegments: 10 });
+    const faceGeo = new T.ShapeGeometry(shape, 10);
+    const uv = faceGeo.attributes.uv, pos = faceGeo.attributes.position;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) + W / 2) / W, (pos.getY(i) + H / 2) / H);
+    const tex = new T.CanvasTexture(document.createElement("canvas"));
+    tex.encoding = T.sRGBEncoding; tex.anisotropy = maxAniso;
+    function makePlate(env, k, face360) {
+      const mats = [
+        new T.MeshStandardMaterial({ color: 0xc9ccd2, metalness: .9, roughness: .35, envMap: env, envMapIntensity: k }),
+        new T.MeshStandardMaterial({ map: tex, metalness: face360 ? .12 : .25, roughness: .32, envMap: env, envMapIntensity: k * .9 }),
+        new T.MeshStandardMaterial({ color: 0xb9bdc4, metalness: .85, roughness: .5, envMap: env, envMapIntensity: k }),
+        new T.MeshStandardMaterial({ color: 0xf2f2f2, roughness: .9, envMap: env, envMapIntensity: k })];
+      const body = new T.Mesh(bodyGeo, mats[0]); body.position.z = -D / 2;
+      const face = new T.Mesh(faceGeo, mats[1]); face.position.z = D / 2 + .025;
+      const back = new T.Mesh(faceGeo, mats[2]); back.rotation.y = Math.PI; back.position.z = -D / 2 - .025;
+      // Bandes adhésives fournies (au dos, comme sur la vraie pose : la plaque est à 4 mm du mur)
+      const tapes = [-9, 9].map(px => { const t = new T.Mesh(new T.BoxGeometry(1.8, 6, .35), mats[3]); t.position.set(px, 0, -D / 2 - .2); return t; });
+      const g = new T.Group(); g.add(body, face, back, ...tapes); g.userData.mats = mats; return g;
+    }
+
+    /* ---------- Vue « Ma plaque en 3D » ---------- */
+    const camera = new T.PerspectiveCamera(40, 1, 1, 3000);
+    const controls = new T.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true; controls.dampingFactor = .08; controls.enablePan = false;
+    controls.minDistance = 16; controls.maxDistance = 200; controls.enabled = false;
+    const s1 = new T.Scene(); s1.background = new T.Color(0x0d0b16);
+    s1.add(new T.HemisphereLight(0xffffff, 0x302040, .7));
+    const k1 = new T.DirectionalLight(0xffffff, 1.6); k1.position.set(20, 30, 40); s1.add(k1);
+    const k2 = new T.DirectionalLight(0xff9ccf, .6); k2.position.set(-30, -10, 20); s1.add(k2);
+    s1.add(makePlate(studioEnv, 1));
+    const VIEWS = { face: [[0, 0, 42], [0, 0, 0]], trois: [[27, 7, 31], [0, 0, 0]], profil: [[42, 2, 3], [0, 0, 0]] };
+    let fly = null;
+    function go(view, instant) {
+      const [c0, t] = VIEWS[view];
+      // Écran étroit (téléphone) : on recule la caméra pour voir toute la plaque.
+      const k = Math.max(1, 1.1 / Math.max(.3, camera.aspect)), c = c0.map((v, i) => t[i] + (v - t[i]) * k);
+      if (instant) { camera.position.set(...c); controls.target.set(...t); controls.update(); fly = null; return; }
+      fly = { from: camera.position.clone(), to: new T.Vector3(...c), tf: controls.target.clone(), tt: new T.Vector3(...t), t: 0 };
+    }
+
+    /* ---------- Vue « Au mur » : photo 360° autour de la caméra ---------- */
+    const cam360 = new T.PerspectiveCamera(55, 1, 1, 5000);
+    const s2 = new T.Scene();
+    const sphereGeo = new T.SphereGeometry(2000, 96, 48); sphereGeo.scale(-1, 1, 1);
+    const sphereMat = new T.MeshBasicMaterial({ toneMapped: false, depthWrite: false });
+    const sphere = new T.Mesh(sphereGeo, sphereMat); sphere.renderOrder = -1; s2.add(sphere);
+    const sun = new T.DirectionalLight(0xffffff, 0); s2.add(sun, sun.target);
+    // Direction d'un point (u, v) de la photo, dans le repère de la sphère (même convention que SphereGeometry retournée).
+    const dirUV = (u, v) => { const ph = 2 * Math.PI * u, th = Math.PI * v; return new T.Vector3(Math.cos(ph) * Math.sin(th), Math.cos(th), Math.sin(ph) * Math.sin(th)); };
+    // Ombre douce : un dégradé sombre posé sur le mur, décalé à l'opposé de la lumière.
+    const shC = document.createElement("canvas"); shC.width = 256; shC.height = 160;
+    { const x = shC.getContext("2d"); x.fillStyle = "#000"; x.fillRect(0, 0, 256, 160); x.filter = "blur(7px)"; x.fillStyle = "#fff"; x.fillRect(51, 43, 154, 74); }
+    const shTex = new T.CanvasTexture(shC); // masque : blanc = ombre, noir = rien
+    const shadow = new T.Mesh(new T.PlaneGeometry(30 * 256 / 160, 15 * 160 / 80), new T.MeshBasicMaterial({ color: 0x000000, alphaMap: shTex, transparent: true, opacity: .5, depthWrite: false, toneMapped: false }));
+    s2.add(shadow);
+    let wallPlate = null, roomEnv = null, lon = 0, lat = 0, fov = 55, home = null, loaded = {};
+    const lumOf = c => .2126 * c[0] + .7152 * c[1] + .0722 * c[2];
+    const lin = x => { x /= 255; return x <= .04045 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4); };
+    function analyse(img, r, nrm) {
+      // Photo réduite en 128 x 64 (valeurs linéaires) : couleur du mur derrière la plaque, éclairement reçu par le mur,
+      // et direction de la zone la plus claire (lampes, fenêtres) pour la lumière orientée.
+      const w = 128, h = 64, c = document.createElement("canvas"); c.width = w; c.height = h;
+      const x = c.getContext("2d"); x.drawImage(img, 0, 0, w, h);
+      const d = x.getImageData(0, 0, w, h).data;
+      let E = [0, 0, 0], wsum = 0, best = [], wall = [0, 0, 0], wn = 0;
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+        const k = 4 * (j * w + i), col = [lin(d[k]), lin(d[k + 1]), lin(d[k + 2])];
+        const u = (i + .5) / w, v = (j + .5) / h, dir = dirUV(u, v), sa = Math.sin(Math.PI * v);
+        const cs = -dir.dot(nrm); // le mur reçoit la lumière venant de la pièce (côté caméra)
+        if (cs > 0) { E = E.map((e, n) => e + col[n] * cs * sa); wsum += cs * sa; }
+        best.push([lumOf(col) * sa, dir, col]);
+        const du = Math.min(Math.abs(u - r.plate.u), 1 - Math.abs(u - r.plate.u)), dv = Math.abs(v - r.plate.v);
+        if (du < .02 && dv < .03) { wall = wall.map((e, n) => e + col[n]); wn++; }
+      }
+      E = E.map(e => e / wsum * 2); // éclairement moyen (pondéré cosinus) en radiance équivalente
+      wall = wall.map(e => e / Math.max(1, wn));
+      best.sort((a, b) => b[0] - a[0]);
+      const top = best.slice(0, 40), L = new T.Vector3(), lc = [0, 0, 0];
+      top.forEach(([l, dir, col]) => { L.addScaledVector(dir, l); col.forEach((cv, n) => lc[n] += cv); });
+      L.normalize(); const m = Math.max(...lc) || 1;
+      return { E, wall, L, lc: lc.map(cv => cv / m) };
+    }
+    async function loadRoom(r) {
+      if (loaded[r.id]) return loaded[r.id];
+      return loaded[r.id] = new Promise((ok, ko) => new T.TextureLoader().load(r.src, t => {
+        t.encoding = T.sRGBEncoding; t.anisotropy = maxAniso; t.minFilter = T.LinearMipmapLinearFilter;
+        const env = pmrem.fromEquirectangular(t).texture;
+        ok({ tex: t, env });
+      }, undefined, () => { delete loaded[r.id]; ko(); }));
+    }
+    let placed = null;
+    async function setRoom(r) {
+      const { tex: t, env } = await loadRoom(r);
+      sphereMat.map = t; sphereMat.needsUpdate = true;
+      // Plan du mur : normale horizontale (vers la caméra), distance perpendiculaire wall.d.
+      const n = dirUV(r.wall.u, .5).setY(0).normalize().negate();
+      const pd = dirUV(r.plate.u, r.plate.v);
+      const t0 = r.wall.d / -pd.dot(n);             // rayon de la caméra vers le centre de la plaque, jusqu'au mur
+      const onWall = pd.clone().multiplyScalar(t0);
+      const a = analyse(t.image, r, n);
+      // Intensité : un mur blanc mat (albédo 0,8) sous cet éclairement doit avoir la couleur du mur de la photo.
+      const k = Math.min(3, Math.max(.4, lumOf(a.wall) / (.8 * lumOf(a.E)))) * (r.gain || 1.15);
+      if (wallPlate) { s2.remove(wallPlate); wallPlate.userData.mats.forEach(m => m.dispose()); }
+      wallPlate = makePlate(env, k, true);
+      wallPlate.position.copy(onWall).addScaledVector(n, .45);
+      wallPlate.lookAt(wallPlate.position.clone().add(n));
+      s2.add(wallPlate);
+      // Lumière orientée vers la zone la plus claire de la photo, de la couleur de cette zone.
+      sun.color.setRGB(...a.lc); sun.intensity = .35 * k * (r.sun ?? 1);
+      sun.position.copy(onWall).addScaledVector(a.L, 300); sun.target.position.copy(onWall);
+      // Ombre : sur le mur, décalée à l'opposé de la lumière (projection de sa direction sur le plan du mur).
+      const Lw = a.L.clone().addScaledVector(n, -a.L.dot(n));
+      const off = Lw.multiplyScalar(-.8 * Math.max(.2, a.L.dot(n)));
+      shadow.position.copy(onWall).addScaledVector(n, .05).add(off.clampLength(0, .6));
+      shadow.lookAt(shadow.position.clone().add(n));
+      shadow.material.opacity = r.shadow ?? .38;
+      placed = { n, onWall };
+      // Vue de départ : cadrée sur la plaque (un peu de pièce autour).
+      const vd = dirUV(r.view.u, r.view.v);
+      home = { lon: Math.atan2(vd.z, vd.x), lat: Math.asin(vd.y), fov: r.view.fov * (cam360.aspect < .8 ? .82 : 1) }; // téléphone en hauteur : un peu plus serré sur la plaque
+      setView(home.lon, home.lat, home.fov);
+      creditsEl.innerHTML = r.credit + ". Photo réelle à 360°, plaque ajoutée par nous en 3D.";
+      dirty = true;
+    }
+    function setView(lo, la, f) {
+      lon = lo; lat = Math.max(-1.45, Math.min(1.45, la)); fov = Math.max(35, Math.min(80, f));
+      cam360.fov = fov; cam360.updateProjectionMatrix();
+      cam360.lookAt(Math.cos(lat) * Math.cos(lon), Math.sin(lat), Math.cos(lat) * Math.sin(lon));
+      if (home) recenterBtn.hidden = !(Math.abs(lon - home.lon) > .6 || Math.abs(lat - home.lat) > .4);
+      dirty = true;
+    }
+    // Commandes : glisser pour tourner (gauche-droite, haut-bas), molette ou pincement pour un léger zoom.
+    const pts = new Map(); let pinch = 0;
+    const el = renderer.domElement;
+    el.addEventListener("pointerdown", e => { if (mode !== "setup") return; el.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); });
+    el.addEventListener("pointermove", e => {
+      if (mode !== "setup" || !pts.has(e.pointerId)) return;
+      const [px, py] = pts.get(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pts.size === 2) {
+        const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        if (pinch) setView(lon, lat, fov * pinch / d); pinch = d; return;
+      }
+      const h = el.clientHeight || 1, k = fov * Math.PI / 180 / h;
+      setView(lon - (e.clientX - px) * k, lat + (e.clientY - py) * k, fov);
+    });
+    const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; };
+    el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+    el.addEventListener("wheel", e => { if (mode !== "setup") return; e.preventDefault(); setView(lon, lat, fov * (e.deltaY > 0 ? 1.08 : 1 / 1.08)); }, { passive: false });
+    recenterBtn.addEventListener("click", () => home && setView(home.lon, home.lat, home.fov));
+
+    function resize() {
+      const r = holder.getBoundingClientRect(); renderer.setSize(r.width, r.height, false);
+      camera.aspect = cam360.aspect = r.width / Math.max(1, r.height); camera.updateProjectionMatrix(); cam360.updateProjectionMatrix(); dirty = true;
+    }
+    let running = false, dirty = true, scene = "setup";
+    function loop() {
+      if (!running) return;
+      if (scene === "plaque") {
+        if (fly) { fly.t = Math.min(1, fly.t + .06); const e = 1 - Math.pow(1 - fly.t, 3); camera.position.lerpVectors(fly.from, fly.to, e); controls.target.lerpVectors(fly.tf, fly.tt, e); if (fly.t >= 1) fly = null; }
+        controls.update(); renderer.toneMapping = T.ACESFilmicToneMapping; renderer.render(s1, camera);
+      } else if (dirty) { renderer.toneMapping = T.NoToneMapping; renderer.render(s2, cam360); dirty = false; }
+      requestAnimationFrame(loop);
+    }
+    let seq = 0;
+    async function refresh() {
+      const my = ++seq, c = await plateCanvas(current, shownText());
+      if (my !== seq) return;
+      tex.image = c; tex.needsUpdate = true; dirty = true;
+    }
+    resize(); go("trois", true);
+    return { go, resize, refresh, setRoom, setView, el: renderer.domElement,
+      setScene(m) { scene = m; controls.enabled = m === "plaque"; recenterBtn.hidden = true; dirty = true; },
+      view: () => ({ lon, lat, fov }), placed: () => placed,
+      start() { if (!running) { running = true; resize(); loop(); } }, stop() { running = false; } };
+  }
+
+  const HINTS = {
+    setup: "Fais glisser pour regarder toute la pièce, pince ou molette pour zoomer. Ta plaque est collée au mur avec les bandes fournies, sans vis. Aperçu, rendu indicatif.",
+    plaque: "Tourne la plaque avec le doigt ou la souris, pince ou molette pour zoomer. Aperçu 3D, rendu indicatif."
+  };
+  let showSeq = 0;
+  async function show(m) {
+    const my = ++showSeq;
+    mode = m; hint.textContent = HINTS[m];
+    document.querySelectorAll("#v3d [data-scene]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.scene === m)));
+    const wallMode = m === "setup";
+    roomsEl.hidden = !wallMode; creditsEl.hidden = !wallMode; viewsEl.hidden = wallMode;
+    loading.textContent = wallMode ? "Chargement de la pièce…" : "Chargement de la 3D…"; loading.hidden = false;
+    try {
+      await loadThree();
+      if (!app) app = build();
+      app.setScene(m); await app.refresh();
+      if (wallMode) await app.setRoom(ROOMS[room]);
+      if (my !== showSeq) return;
+      loading.hidden = true; if (!box.hidden) app.start();
+    } catch (e) { if (my === showSeq) loading.textContent = "La 3D n'a pas pu se charger sur cet appareil. La plaque reste visible sur la page."; }
+  }
+
+  const txt3d = document.getElementById("txt3d");
+  txt3d.addEventListener("input", () => { input.value = txt3d.value; input.dispatchEvent(new Event("input")); if (txt3d.value !== input.value) txt3d.value = input.value; });
+  async function open() {
+    lastFocus = document.activeElement; box.hidden = false; document.body.style.overflow = "hidden"; txt3d.value = input.value;
+    document.getElementById("v3dClose").focus();
+    await show("setup"); // On arrive directement sur la plaque au mur.
+  }
+  function close() { box.hidden = true; document.body.style.overflow = ""; if (app) app.stop(); if (lastFocus) lastFocus.focus(); }
+  opener.addEventListener("click", open);
+  heroEl.addEventListener("click", open);
+  document.getElementById("v3dClose").addEventListener("click", close);
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !box.hidden) close(); });
+  document.querySelectorAll("#v3d [data-scene]").forEach(b => b.addEventListener("click", () => show(b.dataset.scene)));
+  document.querySelectorAll("#v3d [data-view]").forEach(b => b.addEventListener("click", () => app && app.go(b.dataset.view)));
+  window.addEventListener("resize", () => app && !box.hidden && app.resize());
+  // Mise à jour à chaque lettre et à chaque changement de style.
+  let tm = 0; const later = () => { clearTimeout(tm); tm = setTimeout(() => { if (box.hidden || !app) return; app.refresh(); }, 120); };
+  input.addEventListener("input", later);
+  document.querySelectorAll(".styles [data-style], #minis [data-style]").forEach(b => b.addEventListener("click", later));
+  // Pour les tests automatiques seulement (aucun effet sur la page) : régler l'angle de vue.
+  window.__plaque360 = { get app() { return app; }, show, setRoom: i => { room = i; roomsEl.querySelectorAll("button").forEach((x, j) => x.setAttribute("aria-pressed", String(j === i))); return show("setup"); } };
+})();
+</script>
+
 </body>
 </html>
