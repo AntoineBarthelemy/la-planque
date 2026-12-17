@@ -61,6 +61,13 @@ label.lbl { font-weight: 600; }
 .btn.ghost { background: transparent; color: var(--accent); }
 .btn:disabled { opacity: .5; cursor: default; }
 .btn:focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
+.notify { border-color: var(--accent); }
+.notify form { display: flex; flex-wrap: wrap; gap: 10px; }
+.notify input[type=email] { font: 500 16px var(--body); padding: 11px 14px; border: 2px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); flex: 1 1 220px; min-width: 0; }
+.notify input[type=email]:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.notify .small { font-size: 13px; }
+.notify strong { color: var(--fg); }
+.notify .status:empty { display: none; }
 #shot { width: 100%; height: auto; border-radius: 10px; display: block; }
 .status { font-size: 14px; color: var(--muted); min-height: 1.5em; margin: 0; }
 .status.ok { color: var(--ok); font-weight: 600; }
@@ -96,6 +103,16 @@ label.lbl { font-weight: 600; }
       </div>
       <p class="msg" id="msg">Jusqu'à 14 caractères : lettres, chiffres, espace, tiret, point. Les lettres rétrécissent quand le texte est long.</p>
     </div>
+    <section class="share notify" aria-labelledby="notifyTitle">
+      <h2 id="notifyTitle">Tu la veux en vrai&nbsp;?</h2>
+      <p>Elle n'est pas encore en vente. Laisse ton mail&nbsp;: on t'écrit une seule fois, le jour où elle arrive, avec <strong id="notifyPlate"></strong> prête à commander.</p>
+      <form id="notifyForm" novalidate>
+        <input id="notifyMail" type="email" required autocomplete="email" placeholder="ton@mail.fr" aria-label="Ton adresse mail">
+        <button type="submit" class="btn">Préviens-moi</button>
+      </form>
+      <p class="status" id="notifyStatus" aria-live="polite"></p>
+      <p class="small">En cliquant, tu acceptes qu'on garde ton mail, ton texte et ton style, seulement pour t'envoyer ce mail. Ils sont effacés ensuite. Moins de 15 ans&nbsp;: demande d'abord à un parent.</p>
+    </section>
     <section class="share" aria-labelledby="shareTitle">
       <h2 id="shareTitle">Partage ta plaque</h2>
       <p>On fabrique l'image de ta plaque : tu l'enregistres, puis tu l'envoies à tes amis ou tu la postes en story.</p>
@@ -136,7 +153,7 @@ label.lbl { font-weight: 600; }
     </section>
   </div>
 
-  <p class="note">Aperçu dessiné : la couleur et le rendu réels dépendront de l'atelier. La plaque n'est pas encore en vente. Confidentialité : sans cookie et sans compte. On compte seulement les visites de la page et les images créées, avec le style choisi, grâce à GoatCounter (mesure d'audience anonyme) ; ton texte, ton nom et ton adresse ne sont jamais enregistrés ni envoyés. Aucun lien avec un éditeur de jeu vidéo ni avec la plaque officielle de l'État de Floride.</p>
+  <p class="note">Aperçu dessiné : la couleur et le rendu réels dépendront de l'atelier. La plaque n'est pas encore en vente. Confidentialité : sans cookie et sans compte. On compte seulement les visites de la page et les images créées, avec le style choisi, grâce à GoatCounter (mesure d'audience anonyme) ; ton texte, ton style et ton mail ne sont gardés (dans un formulaire Google) que si tu cliques sur « Préviens-moi », et jamais vendus ni partagés. Aucun lien avec un éditeur de jeu vidéo ni avec la plaque officielle de l'État de Floride.</p>
 </div>
 
 <script>
@@ -262,6 +279,24 @@ function render() {
   hero.innerHTML = plate(current, esc(shown)); fit(hero.querySelector("svg"));
   document.querySelectorAll("#minis .mini").forEach(b => { const a = b.querySelector(".art"); a.innerHTML = plate(b.dataset.style, esc(shown)); fit(a.querySelector("svg")); });
 }
+const nForm = document.getElementById("notifyForm"), nMail = document.getElementById("notifyMail"), nStatus = document.getElementById("notifyStatus"), nPlate = document.getElementById("notifyPlate");
+function notifyLabel() { const v = clean(input.value).trim(); nPlate.textContent = v && !check(v) ? "ta plaque " + v : "ta plaque"; }
+input.addEventListener("input", notifyLabel); notifyLabel();
+nForm.addEventListener("submit", async e => {
+  e.preventDefault();
+  const v = clean(input.value).trim();
+  if (!v || check(v)) { nStatus.textContent = "Tape d'abord un texte que l'on peut imprimer."; nStatus.className = "status bad"; input.focus(); return; }
+  if (!nMail.value.trim() || !nMail.checkValidity()) { nStatus.textContent = "Vérifie ton adresse mail."; nStatus.className = "status bad"; nMail.focus(); return; }
+  const btn = nForm.querySelector("button"), d = new URLSearchParams();
+  d.set("entry.35428093", nMail.value.trim()); d.set("entry.1696154575", v); d.set("entry.1296756040", current);
+  btn.disabled = true; nStatus.textContent = "Un instant…"; nStatus.className = "status";
+  try {
+    await fetch("https://docs.google.com/forms/d/e/1FAIpQLScFfVk-zExHMRaERXA7gB30ld8kqtdylXFjMdJbI0RFqkcqLg/formResponse", { method: "POST", mode: "no-cors", body: d });
+    nForm.style.display = "none";
+    nStatus.textContent = "C'est noté ! On t'écrit dès que ta plaque " + v + " est en vente."; nStatus.className = "status ok";
+    try { if (window.goatcounter && window.goatcounter.count) window.goatcounter.count({ path: "previens-moi", title: "Préviens-moi", event: true }); } catch (e) {}
+  } catch (err) { btn.disabled = false; nStatus.textContent = "Ça n'a pas marché. Vérifie ta connexion, puis réessaie."; nStatus.className = "status bad"; }
+});
 function pick(style) {
   current = style;
   document.querySelectorAll("[data-style]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.style === style)));
