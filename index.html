@@ -103,16 +103,6 @@ label.lbl { font-weight: 600; }
       </div>
       <p class="msg" id="msg">Jusqu'à 14 caractères : lettres, chiffres, espace, tiret, point. Les lettres rétrécissent quand le texte est long.</p>
     </div>
-    <section class="share notify" aria-labelledby="notifyTitle">
-      <h2 id="notifyTitle">Tu la veux en vrai&nbsp;?</h2>
-      <p>Elle n'est pas encore en vente. Laisse ton mail&nbsp;: on t'écrit une seule fois, le jour où elle arrive, avec <strong id="notifyPlate"></strong> prête à commander.</p>
-      <form id="notifyForm" novalidate>
-        <input id="notifyMail" type="email" required autocomplete="email" placeholder="ton@mail.fr" aria-label="Ton adresse mail">
-        <button type="submit" class="btn">Préviens-moi</button>
-      </form>
-      <p class="status" id="notifyStatus" aria-live="polite"></p>
-      <p class="small">En cliquant, tu acceptes qu'on garde ton mail, ton texte et ton style, seulement pour t'envoyer ce mail. Ils sont effacés ensuite. Moins de 15 ans&nbsp;: demande d'abord à un parent.</p>
-    </section>
     <section class="share" aria-labelledby="shareTitle">
       <h2 id="shareTitle">Partage ta plaque</h2>
       <p>On fabrique l'image de ta plaque : tu l'enregistres, puis tu l'envoies à tes amis ou tu la postes en story.</p>
@@ -123,6 +113,16 @@ label.lbl { font-weight: 600; }
       </div>
       <p class="status" id="status" aria-live="polite"></p>
       <img id="shot" alt="" hidden>
+    </section>
+    <section class="share notify" aria-labelledby="notifyTitle">
+      <h2 id="notifyTitle">Tu la veux en vrai&nbsp;?</h2>
+      <p>Elle n'est pas encore en vente. Laisse ton mail&nbsp;: on t'écrit une seule fois, le jour où elle arrive, avec <strong id="notifyPlate"></strong> prête à commander.</p>
+      <form id="notifyForm" novalidate>
+        <input id="notifyMail" type="email" required autocomplete="email" placeholder="ton@mail.fr" aria-label="Ton adresse mail">
+        <button type="submit" class="btn">Préviens-moi</button>
+      </form>
+      <p class="status" id="notifyStatus" aria-live="polite"></p>
+      <p class="small">En cliquant, tu acceptes qu'on garde ton mail, ton texte et ton style, seulement pour t'envoyer ce mail. Ils sont effacés ensuite. Moins de 15 ans&nbsp;: demande d'abord à un parent.</p>
     </section>
   </div>
 
@@ -304,6 +304,11 @@ function pick(style) {
 }
 document.querySelectorAll("[data-style]").forEach(b => b.addEventListener("click", () => pick(b.dataset.style)));
 input.addEventListener("input", render);
+// Le texte d'exemple s'efface quand on touche le champ, et revient si on le quitte sans rien taper.
+const EXEMPLE_TXT = input.value; let touche = false;
+input.addEventListener("input", () => { touche = true; });
+input.addEventListener("focus", () => { if (!touche && input.value === EXEMPLE_TXT) { input.value = ""; render(); } });
+input.addEventListener("blur", () => { if (!input.value.trim()) { input.value = EXEMPLE_TXT; touche = false; input.dispatchEvent(new Event("input")); touche = false; } });
 render();
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(render);
 
