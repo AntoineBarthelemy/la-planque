@@ -159,7 +159,7 @@ label.lbl { font-weight: 600; }
         <li>Ton texte en grand, jusqu'à 14 caractères</li>
         <li>Logo de La Planque en vignette, en haut à gauche</li>
         <li>Vignette « MIA 26 » en haut à droite, comme l'autocollant d'année d'une vraie plaque</li>
-        <li>Fentes de fixation dans les coins, comme une vraie</li>
+        <li>Fentes dessinées dans les coins, pour le style</li>
       </ul>
     </section>
     <section>
@@ -238,8 +238,8 @@ function plate(style, text) {
     <rect x="13" y="13" width="574" height="274" rx="17" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="5"/>
     <rect x="15" y="15" width="570" height="270" rx="16" fill="none" stroke="${s.rim}" stroke-width="5"/>
     ${slots}
-    <g><rect x="34" y="30" width="46" height="46" rx="6" fill="#08061a"/><image href="${LOGO}" x="35" y="31" width="44" height="44" preserveAspectRatio="xMidYMid slice"/><rect x="34" y="30" width="46" height="46" rx="6" fill="none" stroke="#ffffff" stroke-opacity=".5" stroke-width="1.2"/></g>
-    <g><rect x="500" y="30" width="72" height="44" rx="5" fill="${s.sticker}"/><text x="536" y="47" text-anchor="middle" font-family="Oswald, sans-serif" font-weight="600" font-size="11" letter-spacing="1.5" fill="${s.stickerText}">MIA</text><text x="536" y="68" text-anchor="middle" font-family="Oswald, sans-serif" font-weight="700" font-size="20" fill="${s.stickerText}">26</text></g>
+    <g><rect x="34" y="30" width="46" height="46" rx="6" fill="#08061a"/><clipPath id="lg${id}"><rect x="35" y="31" width="44" height="44" rx="5"/></clipPath><image href="${LOGO}" x="35" y="31" width="44" height="44" preserveAspectRatio="xMidYMid slice" clip-path="url(#lg${id})"/><rect x="34" y="30" width="46" height="46" rx="6" fill="none" stroke="#ffffff" stroke-opacity=".5" stroke-width="1.2"/></g>
+    <g><rect x="514" y="30" width="52" height="44" rx="5" fill="${s.sticker}"/><text x="540" y="47" text-anchor="middle" font-family="Oswald, sans-serif" font-weight="600" font-size="11" letter-spacing="1.5" fill="${s.stickerText}">MIA</text><text x="540" y="68" text-anchor="middle" font-family="Oswald, sans-serif" font-weight="700" font-size="20" fill="${s.stickerText}">26</text></g>
     <text x="300" y="72" text-anchor="middle" font-family="Pacifico, cursive" font-size="44" fill="${s.topFill}">${s.top}</text>
     <g class="emb" font-family="Oswald, 'Arial Narrow', Impact, sans-serif" font-weight="700" text-anchor="middle">
       <text class="t sh" x="302.5" y="0" fill="#000" fill-opacity=".45">${text}</text>
